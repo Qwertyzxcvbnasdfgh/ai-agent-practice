@@ -70,6 +70,9 @@ const tools = [
 const handlers = { get_tables: getTables, describe_table: describeTable, execute_query: executeQuery };
 
 async function runAgent(question) {
+  if (/^(привет|здравствуйте|здравствуй|добрый день|доброе утро|добрый вечер)[!.? ]*$/iu.test(question)) {
+    return { answer: 'Я отвечаю только на вопросы по базе данных.', sql: 'Не выполнялся.' };
+  }
   if (/\b(delete|remove|drop|truncate|update|insert|alter|create)\b/i.test(question) || /(удали(?:ть)?|очисти(?:ть)?|измени(?:ть)?|обнови(?:ть)?|создай|создать|добавь|добавить|вставь|вставить)/iu.test(question)) {
     return { answer: 'Не могу изменить или удалить данные: доступ только для чтения.', sql: 'Не выполнялся.' };
   }
@@ -95,6 +98,7 @@ async function runAgent(question) {
   let lastSql = tableResult.sql;
   let lastRows = tableResult.rows;
   let queryAttempted = false;
+  let queryExecuted = false;
 
   // ВАЖНО: модель выбирает инструмент; приложение проверяет SQL и не даёт выполнить больше одного запроса.
   for (let step = 0; step < 5; step++) {
@@ -118,6 +122,7 @@ async function runAgent(question) {
         result = await handler(args);
         lastSql = result.sql;
         lastRows = result.rows;
+        if (name === 'execute_query') queryExecuted = true;
       } catch (error) {
         result = { success: false, error: error.message };
       }
