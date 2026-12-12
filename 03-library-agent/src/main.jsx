@@ -14,11 +14,10 @@ function App() {
     try {
       const response = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text }) });
       const data = await response.json();
-      setMessages(current => [...current, { role: 'Агент', text: response.ok ? data.answer : data.error }]);
-    } catch { setMessages(current => [...current, { role: 'Агент', text: 'Не удалось подключиться к серверу.' }]); }
+      setMessages(current => [...current, { role: 'Агент', text: response.ok ? data.answer : data.error, sql: data.sql || 'Не выполнялся.' }]);
+    } catch { setMessages(current => [...current, { role: 'Агент', text: 'Не удалось подключиться к серверу.', sql: 'Не выполнялся.' }]); }
     finally { setBusy(false); }
   }
-  return <main><h1>Каталог библиотеки</h1><p>Задайте вопрос о книгах в базе.</p><section aria-live="polite">{messages.map((item, i) => <p key={i}><strong>{item.role}:</strong> {item.text}</p>)}{busy && <p>Ищу ответ…</p>}</section><form onSubmit={send}><input value={question} onChange={event => setQuestion(event.target.value)} placeholder="Например: какие есть фантастические книги?" maxLength="1000" /><button disabled={busy || !question.trim()}>Отправить</button></form></main>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);
