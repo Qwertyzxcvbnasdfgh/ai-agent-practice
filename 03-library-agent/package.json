@@ -1,0 +1,9 @@
+{
+  "name": "03-library-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/server.js", "dev": "vite --host 0.0.0.0", "build": "vite build" },
+  "dependencies": { "dotenv": "^16.4.7", "express": "^4.21.2", "ollama": "^0.5.12", "pg": "^8.13.1", "react": "^18.3.1", "react-dom": "^18.3.1" },
+  "devDependencies": { "vite": "^6.0.5" }
+}
