@@ -1,0 +1,8 @@
+{
+  "name": "01-cli-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/index.js" },
+  "dependencies": { "dotenv": "^16.4.7", "ollama": "^0.5.12" }
+}
