@@ -29,10 +29,10 @@ async function createExcel(args) {
 }
 
 async function runAgent(question) {
-  const messages = [{ role: 'system', content: 'Ты помощник для простых Excel-отчётов. Когда просят файл, выбери create_excel и включи подходящие данные. Отвечай кратко по-русски.' }, { role: 'user', content: question }];
+  const messages = [{ role: 'system', content: 'Ты помощник для Excel-отчётов. Если просят создать файл, обязательно вызови create_excel. Не печатай JSON вместо вызова. После результата кратко ответь по-русски.' }, { role: 'user', content: question }];
   // ВАЖНО: цикл соединяет решение модели, вызов функции приложения и результат; ограничен пятью шагами.
   for (let step = 0; step < 5; step++) {
-    const response = await client.chat({ model: process.env.OLLAMA_MODEL || 'llama3.2:3b', messages, tools, stream: false, options: { temperature: 0, num_predict: 400 } });
+    const response = await client.chat({ model: process.env.OLLAMA_MODEL || 'llama3.2:3b', messages, tools, stream: false, options: { temperature: 0, num_predict: 400, ...(process.env.OLLAMA_NUM_GPU !== undefined ? { num_gpu: Number(process.env.OLLAMA_NUM_GPU) } : {}) } });
     messages.push(response.message);
     if (!response.message.tool_calls?.length) return { answer: response.message.content || 'Нет ответа.', reports: [] };
     const reports = [];
@@ -52,4 +52,5 @@ app.post('/api/chat', async (req, res) => {
   try { res.json(await runAgent(question.trim())); }
   catch (error) { res.status(503).json({ error: `Не удалось получить ответ: ${error.message}` }); }
 });
-app.listen(Number(process.env.PORT) || 3000, () => console.log(`Сервер: http://localhost:${Number(process.env.PORT) || 3000}`));
+const port = Number(process.env.EXCEL_PORT) || 3000;
+app.listen(port, () => console.log(`Сервер: http://localhost:${port}`));

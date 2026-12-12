@@ -26,7 +26,7 @@ async function runAgent(question) {
   const messages = [{ role: 'system', content: 'Ты библиотечный помощник. Ищи книги инструментом, если вопрос касается каталога. Отвечай кратко по-русски только по результатам базы; если книг нет, скажи об этом.' }, { role: 'user', content: question }];
   // ВАЖНО: модель выбирает инструмент из описания, приложение возвращает его результат, всего не более 5 циклов.
   for (let step = 0; step < 5; step++) {
-    const response = await client.chat({ model: process.env.OLLAMA_MODEL || 'llama3.2:3b', messages, tools, stream: false, options: { temperature: 0, num_predict: 350 } });
+    const response = await client.chat({ model: process.env.OLLAMA_MODEL || 'llama3.2:3b', messages, tools, stream: false, options: { temperature: 0, num_predict: 350, ...(process.env.OLLAMA_NUM_GPU !== undefined ? { num_gpu: Number(process.env.OLLAMA_NUM_GPU) } : {}) } });
     messages.push(response.message);
     if (!response.message.tool_calls?.length) return response.message.content || 'Нет ответа.';
     for (const call of response.message.tool_calls) {
@@ -47,4 +47,5 @@ app.post('/api/chat', async (req, res) => {
   try { res.json({ answer: await runAgent(message.trim()) }); }
   catch (error) { res.status(503).json({ error: `Не удалось обратиться к агенту или базе: ${error.message}` }); }
 });
-app.listen(Number(process.env.PORT) || 3001, () => console.log(`API: http://localhost:${Number(process.env.PORT) || 3001}`));
+const port = Number(process.env.LIBRARY_PORT) || 3001;
+app.listen(port, () => console.log(`API: http://localhost:${port}`));

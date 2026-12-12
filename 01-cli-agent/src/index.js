@@ -47,7 +47,7 @@ async function runAgent(question) {
   ];
   // ВАЖНО: каждый проход — запрос модели, возможный вызов инструмента и возврат результата; максимум пять шагов.
   for (let step = 0; step < 5; step++) {
-    const answer = await client.chat({ model: process.env.OLLAMA_MODEL || 'llama3.2:3b', messages, tools, stream: false, options: { temperature: 0, num_predict: 300 } });
+    const answer = await client.chat({ model: process.env.OLLAMA_MODEL || 'llama3.2:3b', messages, tools, stream: false, options: { temperature: 0, num_predict: 300, ...(process.env.OLLAMA_NUM_GPU !== undefined ? { num_gpu: Number(process.env.OLLAMA_NUM_GPU) } : {}) } });
     messages.push(answer.message);
     if (!answer.message.tool_calls?.length) return answer.message.content || 'Модель вернула пустой ответ.';
     for (const call of answer.message.tool_calls) {
