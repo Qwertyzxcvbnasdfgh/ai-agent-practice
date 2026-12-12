@@ -51,6 +51,16 @@ async function executeQuery(args) {
   return { sql, rows: result.rows, row_count: result.rowCount };
 }
 
+function formatRows(rows, sql) {
+  if (rows.length === 0) return 'Данных нет.';
+  const firstRow = rows[0];
+  const values = Object.values(firstRow);
+  if (/\bCOUNT\s*\(/i.test(sql) && values.length === 1) return `Количество: ${values[0]}.`;
+  const lines = rows.slice(0, 10).map(row => Object.entries(row).map(([column, value]) => `${column}: ${value === null ? 'NULL' : String(value)}`).join('; '));
+  if (rows.length > 10) lines.unshift(`Показаны первые 10 строк из ${rows.length}.`);
+  return lines.join('\n');
+}
+
 const tools = [
   { type: 'function', function: { name: 'get_tables', description: 'Получить список таблиц и представлений доступных схем базы.', parameters: { type: 'object', properties: {}, required: [] } } },
   { type: 'function', function: { name: 'describe_table', description: 'Получить столбцы таблицы по её схеме и имени из get_tables.', parameters: { type: 'object', properties: { schema_name: { type: 'string' }, table_name: { type: 'string' } }, required: ['schema_name', 'table_name'] } } },
@@ -72,17 +82,21 @@ async function runAgent(question) {
   }
   if (tableNames.length === 0) return { answer: 'Данных нет.', sql: tableResult.sql };
 
+  const tableSchemas = [];
+  for (const table of tableResult.rows) {
+    const description = await describeTable({ schema_name: table.table_schema, table_name: table.table_name });
+    tableSchemas.push({ ...table, columns: description.rows });
+  }
+
   const messages = [
-    { role: 'system', content: 'Список таблиц из базы уже приложен к вопросу. Перед SQL вызови describe_table для подходящей таблицы, потом execute_query с одним SELECT. Отвечай только по строкам результата, коротко по-русски, без вступлений и советов. Не выдумывай: если строк нет, скажи «Данных нет».' },
-    { role: 'user', content: `Таблицы в базе: ${JSON.stringify(tableResult.rows)}\nВопрос: ${question}` }
+    { role: 'system', content: 'Список таблиц и их столбцы из базы уже приложены к вопросу. Для ответа о данных вызови execute_query с одним SELECT. Не меняй данные. Приложение покажет строки результата; не отвечай без вызова инструмента.' },
+    { role: 'user', content: `Схема базы: ${JSON.stringify(tableSchemas)}\nВопрос: ${question}` }
   ];
   let lastSql = tableResult.sql;
   let lastRows = tableResult.rows;
-  let tablesRead = true;
-  let tableDescribed = false;
-  let queryExecuted = false;
+  let queryAttempted = false;
 
-  // ВАЖНО: модель выбирает один из трёх инструментов; результат каждого вызова возвращается ей, цикл ограничен 5 шагами.
+  // ВАЖНО: модель выбирает инструмент; приложение проверяет SQL и не даёт выполнить больше одного запроса.
   for (let step = 0; step < 5; step++) {
     const response = await client.chat({ model: process.env.OLLAMA_MODEL || 'llama3.2:3b', messages, tools, stream: false, options: { temperature: 0, num_predict: 250, ...(process.env.OLLAMA_NUM_GPU !== undefined ? { num_gpu: Number(process.env.OLLAMA_NUM_GPU) } : {}) } });
     messages.push(response.message);
@@ -94,18 +108,21 @@ async function runAgent(question) {
     for (const call of response.message.tool_calls) {
       const name = call.function.name;
       const handler = handlers[name];
-      if (!handler) throw new Error(`Неизвестный инструмент: ${name}`);
-      if (name === 'describe_table' && !tablesRead) throw new Error('Список таблиц уже получен приложением перед запросом.');
-      if (name === 'execute_query' && (!tablesRead || !tableDescribed || queryExecuted)) throw new Error('Сначала вызовите get_tables и describe_table; за один вопрос разрешён один SELECT.');
       const args = call.function.arguments || {};
-      if (name === 'describe_table' && !knownTables.has(`${args.schema_name}.${args.table_name}`)) throw new Error('Таблица отсутствует в списке get_tables.');
-      const result = await handler(args);
-      lastSql = result.sql;
-      lastRows = result.rows;
-      if (name === 'get_tables') tablesRead = true;
-      if (name === 'describe_table' && result.rows.length > 0) tableDescribed = true;
-      if (name === 'execute_query') queryExecuted = true;
+      let result;
+      try {
+        if (!handler) throw new Error(`Неизвестный инструмент: ${name}`);
+        if (name === 'execute_query' && queryAttempted) throw new Error('За один вопрос разрешён один SELECT.');
+        if (name === 'describe_table' && !knownTables.has(`${args.schema_name}.${args.table_name}`)) throw new Error('Таблица отсутствует в списке get_tables.');
+        if (name === 'execute_query') queryAttempted = true;
+        result = await handler(args);
+        lastSql = result.sql;
+        lastRows = result.rows;
+      } catch (error) {
+        result = { success: false, error: error.message };
+      }
       messages.push({ role: 'tool', tool_name: name, content: JSON.stringify(result) });
+      if (name === 'execute_query' && result.success !== false && Array.isArray(result.rows)) return { answer: formatRows(result.rows, result.sql), sql: result.sql };
     }
   }
   return { answer: 'Не удалось получить результат за пять шагов.', sql: lastSql };
